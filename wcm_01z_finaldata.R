@@ -2,7 +2,7 @@
 # START: 2026-06-15; Monday June 15th, 2026
 # CURRENT FILE: wcm_01z_finaldata: 
 
-# Just updating most recent joins/iterative adding to the data to be a final file
+# Just a single place to update the final data file in data_prepared with the most recent joins/iterative additions
 
 
 dfsquads_1930_2026 <- readRDS("data_prepared/dfsquads_1930_2026_f.rds") 
@@ -13,10 +13,10 @@ dfsquads_1930_2026 <- readRDS("data_prepared/dfsquads_1930_2026_f.rds")
 # ============================================================
 
 # .csv files for documentation/sharing
-write_csv(dfsquads_1930_2026, "data_prepared/dfsquads__final_1930_2026.csv")
+write_csv(dfsquads_1930_2026, "data_prepared/dfsquads_final_1930_2026.csv")
 
 # .rds files for ease of use in R 
-write_rds(dfsquads_1930_2026, "data_prepared/dfsquads__final_1930_2026.rds")
+write_rds(dfsquads_1930_2026, "data_prepared/dfsquads_final_1930_2026.rds")
 
 
 # ============================================================
