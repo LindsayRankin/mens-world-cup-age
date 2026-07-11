@@ -15,8 +15,8 @@ library(broom)
 #----------------------------------- 
 ########## Setting colors
 #----------------------------------- 
-paletteer_d("RColorBrewer::Set1")
-paletteer_d("RColorBrewer::Spectral")
+# paletteer_d("RColorBrewer::Set1")
+# paletteer_d("RColorBrewer::Spectral")
 
 palette_red <- "#E41A1CFF"
 palette_blue <- "#377EB8FF"
@@ -45,6 +45,7 @@ year_start <- 1982
 
 dfsquads <- dfsquads_1930_2026 %>% 
   filter(year >= year_start) 
+
 
 
 #----------------------------------- 
@@ -177,6 +178,105 @@ dfsquads %>%
   summarize(`Total Teams` = n(),
             `Total Players` = sum(`Players per Team`)) %>% 
   rename(Year = year) # %>% filter(Year %in% c(1982, 2026))
+
+
+
+#----------------------------------- 
+########## Sample size graphs - teams and players
+#----------------------------------- 
+########## Player and Teams Counts
+### Putting on to one graph
+# Create both summaries
+plot_sample_df <- dfsquads %>%
+  group_by(year) %>%
+  summarise(
+    total_teams = n_distinct(team_name),
+    total_players = n(),
+    .groups = "drop"
+  )
+
+# Scaling factor
+  # Minus 250 just to shift the overlap
+scale_factor <- (max(plot_sample_df$total_players)-250) / max(plot_sample_df$total_teams)
+
+ggplot(plot_sample_df, aes(x = year)) +
+  geom_line(aes(y = total_players, color = "Players"), linewidth = 1) +
+  geom_point(aes(y = total_players, color = "Players")) +
+  
+  geom_line(aes(y = total_teams * scale_factor, color = "Teams"), alpha=.5,
+            linewidth = 1) +
+  geom_point(aes(y = total_teams * scale_factor, color = "Teams"), alpha=.5) +
+  
+  scale_y_continuous(
+    name = "Total Players",
+    breaks = c(526, 705, 736, 831, 1248),
+    sec.axis = sec_axis(
+      ~ . / scale_factor,
+      name = "Total Teams",
+      breaks = c(24, 32, 48)
+    )
+  ) +
+  scale_color_manual(
+    values = c("Players" = palette_blue, "Teams" = palette_red),
+    name = ""
+  ) +
+  scale_x_continuous(
+    breaks = sort(unique(dfsquads$year)), # Only use actual years in data
+    guide = guide_axis(angle = 45),
+    expand = expansion(mult = c(0.02, 0.02)) # extra space, equal each side
+  ) +
+  labs(title = "Men's World Cup Expansion Era (1982-2026)",
+       subtitle = "Player and Team Counts",
+       x = "Year") +
+  theme_minimal() +
+  theme(legend.position = "top",
+        legend.direction = "horizontal",
+        # color axes to match lines
+        axis.title.y = element_text(color = palette_blue),
+        axis.text.y = element_text(color = palette_blue),
+        axis.title.y.right = element_text(color = palette_red),
+        axis.text.y.right = element_text(color = palette_red),
+        # horizontal line breaks
+        panel.grid.major.y = element_line(color = "grey85", linewidth = 0.4),
+        panel.grid.minor.y = element_blank(),
+        # remove vertical line breaks
+        panel.grid.major.x = element_blank(),
+        panel.grid.minor = element_blank()
+        )
+
+#
+
+plot_sample_df %>%
+  pivot_longer(-year, names_to = "metric", values_to = "value") %>%
+  ggplot(aes(year, value)) +
+  geom_line(linewidth = 1) +
+  geom_point() +
+  facet_wrap(~metric, scales = "free_y", ncol = 1) +
+  theme_minimal()
+
+
+
+
+
+
+#----------------------------------- 
+########## Age distribution at each time
+#----------------------------------- 
+
+dfsquads %>%
+  ggplot(aes(x=age)) + 
+  geom_histogram() + 
+  facet_wrap(.~ year, scale = "free_y") + 
+  theme_minimal()
+
+dfsquads %>% 
+  group_by(year) %>% 
+  summarize(Mean = mean(age, na.rm = TRUE),
+            Median = median(age, na.rm = TRUE),
+            Diff = Mean - Median,
+            e1071::skewness(age))
+
+
             
 #----------------------------------- 
 ########## Age over time
@@ -193,6 +293,7 @@ summarydf <- dfsquads %>%
     IQR = IQR(age, na.rm = TRUE),
     Min  = min(age, na.rm = TRUE),
     Max  = max(age, na.rm = TRUE),
+    `99th` = quantile(age, probs = .99, na.rm = TRUE),
     `95th` = quantile(age, probs = .95, na.rm = TRUE),
     # exploration to justify choice of 95th
     `90th` = quantile(age, probs = .90, na.rm = TRUE),
@@ -204,7 +305,8 @@ summarydf <- dfsquads %>%
     `20th` = quantile(age, probs = .20, na.rm = TRUE),
     `15th` = quantile(age, probs = .15, na.rm = TRUE),
     `10th` = quantile(age, probs = .10, na.rm = TRUE),
-    `05th` = quantile(age, probs = .05, na.rm = TRUE)
+    `05th` = quantile(age, probs = .05, na.rm = TRUE),
+    `01st` = quantile(age, probs = .01, na.rm = TRUE)
   ) 
 
 
@@ -214,18 +316,24 @@ summarydf <- dfsquads %>%
 # An aside on my choice of percentile of 95th... 
   # Max will jump around based on a single outlier, but higher percentiles will be more stable
   # I picked 95, but want to demonstrate that is not cherry-picking
-stats_to_plot <- c("75th", "80th", "85th", "90th", "95th", "Max")
+stats_to_plot <- c(# "75th", 
+  "80th", "85th", "90th", "95th", "99th", "Max")
 
 # What about lower ends of age?
-stats_to_plot <- c("Min", "05th", "10th", "15th", "20th", "25th")
+stats_to_plot <- c("Min", "01st", "05th", "10th", "15th", "20th"
+                   #, "25th"
+                   )
 
 # Variation increases (not surprising if upper is increasing and lower is holding stable)
 stats_to_plot <- c("SD", "IQR")
 
 # Indications of any 'aging' of squads indicates increasingly old
-stats_to_plot <- c("Mean", "Median", "95th")
+stats_to_plot <- c("Mean", "Median", "95th", "99th")
 
-  ### Plotting selected stats_to_plot
+
+
+### Plotting selected stats_to_plot
+  # scale of y is free (vs alternative below)
 summarydf %>%
   pivot_longer(
     -year,
@@ -251,8 +359,84 @@ summarydf %>%
        x = "Tournament Year", y = "Age") + 
   theme_minimal()
 
+
+### Plotting selected stats_to_plot - Alternative range approach
+  # although we want y to vary, we might want the range to be the same so we can see the magnitude of change across percentiles
+  # BUT exclude things like Mean, Median, Min, Max?
+
+# Range across all measures 
+  # to aid in plotting on scales with comparable ranges
+limits_df <- summarydf %>%
+  pivot_longer(
+    -year,
+  ) %>% 
+  filter(!name %in% c("SD", "IQR")) %>% 
+  group_by(name) %>%
+  summarise(
+    ymin = min(value),
+    ymax = max(value),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    range = ymax - ymin,
+    mid = (ymin + ymax) / 2
+  ) 
+
+# For each particular set of graphs, set these limits
+limits_df_stats_to_plot <- bind_rows(
+  # Exclude EXCEPTIONS Mean, Median, Min, Max, then bind those
+  limits_df %>%
+    filter(name %in% setdiff(stats_to_plot, c("Mean", "Median", "Min", "Max"))) %>% 
+    mutate(
+      ymin_graph = mid - max(range) / 2,
+      ymax_graph = mid + max(range) / 2
+    ),
+  # bind the EXCEPTION 
+  limits_df %>% 
+    filter(name %in% c("Mean", "Median", "Min", "Max") &
+             name %in% stats_to_plot) %>% 
+    mutate(
+      ymin_graph = mid - max(range) / 2,
+      ymax_graph = mid + max(range) / 2
+    )
+  ) %>% 
+  # all rows, now arrange
+    mutate(name = factor(name, levels = stats_to_plot)) %>%
+    arrange(name)
+
+
+# Build one scale per facet
+y_scales <- purrr::map2(
+  limits_df_stats_to_plot$ymin_graph,
+  limits_df_stats_to_plot$ymax_graph,
+  ~ scale_y_continuous(limits = c(.x, .y))
+)
+
+# Replace Min or Max or Mean or Median with a free scale
+# y_scales[[which(stats_to_plot %in% c("Mean", "Median", "Min", "Max"))]] <- scale_y_continuous()
+
+summarydf %>%
+  pivot_longer(
+    -year,
+  ) %>% 
+  filter(name %in% stats_to_plot) %>%
+  mutate(name = factor(name, levels = stats_to_plot)) %>%
+  ggplot(aes(year, value)) +
+  geom_line(color = palette_green) +
+  geom_point(color = palette_green) +
+  geom_smooth(method = "lm", se = FALSE, color = palette_red) +
+  facet_wrap(~name, scales = "free_y", ncol = 3) +
+  ggh4x::facetted_pos_scales(
+    y = y_scales
+  )
+
+### END: Plotting selected stats_to_plot - Alternative range approach
+
+
+
+
 # But let's keep the magnitude in mind
-stats_to_plot <- c("Mean", "Median", "75th", "80th", "85th", "90th", "95th", "Max")
+stats_to_plot <- c("Mean", "Median", "75th", "80th", "85th", "90th", "95th", "99th", "Max")
 summarydf %>%
   filter(year %in% c(1982, 2026)) %>% 
   select(year, all_of(stats_to_plot)) %>% 
@@ -268,6 +452,8 @@ summarydf %>%
       )
     )
   }
+
+
 
 ##### END: Which statistics to plot...
 
@@ -330,6 +516,57 @@ dfsquads %>%
        x = "Year", y = "Mean Player Age (Years)") + 
   theme_minimal()
 
+
+### Do this with mean and 95th and 99th percentiles? 
+# What percentiles make sense given sizes over time? 
+  # 99th percentiles are focusing on counts <1 and <2 in the 80's, too extreme
+dfsquads %>% 
+  group_by(year, squad_position_name) %>% 
+  summarize(Count = n(),
+            Count_95th = Count * .05,
+            Count_99th = Count * .01)
+
+
+stats_to_plot <- c("Mean", "95th"#, 
+                   #"99th", "Max"
+                   )
+dfsquads %>% 
+  group_by(year, squad_position_name) %>% 
+  summarize(Mean = mean(age, na.rm = TRUE),
+            `99th` = quantile(age, probs = .99, na.rm = TRUE),
+            `95th` = quantile(age, probs = .95, na.rm = TRUE),
+            Max = max(age, na.rm=TRUE),
+            .groups = "drop"
+            ) %>% 
+  pivot_longer(
+    -c(year, squad_position_name),
+  ) %>% 
+  mutate(name = factor(name, 
+                       levels = stats_to_plot
+  )) %>% 
+  ggplot(aes(x = year, y = value,
+             color=squad_position_name)) +
+  geom_point() +
+  geom_smooth(se=FALSE) +
+  scale_color_brewer(palette = "Set1", 
+                     name = "Position") + 
+  facet_wrap(.~name, scales = "free_y") + 
+  # To only show actual years in the data
+  scale_x_continuous(
+    breaks = sort(unique(dfsquads$year)), 
+    guide = guide_axis(angle = 45), 
+    expand = expansion(mult = c(0.02, 0.02)) # extra space on the right
+  ) +
+  labs(title = "Men's World Cup (1982-2026) Player Ages",
+       x = "Year", y = "Mean Player Age (Years)") + 
+  theme_minimal() + 
+  theme(legend.position = "top",
+        legend.direction = "horizontal")
+
+
+
+
+
 # Goal keepers are older, and increasing more... but all positions are increasing
   # midfielders the least
 # Regression of each position by year 
@@ -350,10 +587,52 @@ emmeans::emtrends(model_yearsbyposition,
   rename(`Age change (days) per WC`= `Years Since 1982.trend`,
          `CI Lower` = lower.CL, `CI Upper` = upper.CL)
 
+# ### Blog version before removal
+# # Goal keepers are older, and increasing more... but all positions are increasing
+# # midfielders the least
+# # Regression of each position by year 
+# model_yearsbyposition <- lm(age ~ `Years Since 1982` * Position, 
+#                             data = dfsquads %>% 
+#                               mutate(Position = squad_position_name))
+# emmeans::emtrends(model_yearsbyposition,
+#                   ~ Position, 
+#                   var = "Years Since 1982") %>%
+#   # visual clean up
+#   as.data.frame() %>%
+#   select(Position,
+#          `Years Since 1982.trend`,
+#          lower.CL,
+#          upper.CL) %>%
+#   mutate(`Age change (days) 1982 to 2026` = round(`Years Since 1982.trend`*24*365.25, 0)) %>% 
+#   # Change to per WC every 4 year
+#   mutate(across(
+#     where(is.numeric) & !all_of("Age change (days) 1982 to 2026"), 
+#     ~ round(.x*4*365.25, 2))) %>% 
+#   select(Position,
+#          `Age change (days) per WC`= `Years Since 1982.trend`,
+#          `CI Lower` = lower.CL, 
+#          `CI Upper` = upper.CL,
+#          `Age change (days) 1982 to 2026`) %>% 
+#   gt() %>% 
+#   fmt_number( # conflict of intention vs Quarto HTML dataframe render
+#     columns = where(is.numeric),
+#     decimals = 2
+#   ) %>% 
+#   fmt_number( # conflict of intention vs Quarto HTML dataframe render
+#     columns = `Age change (days) 1982 to 2026`,
+#     decimals = 0
+#   ) %>%
+#   tab_header(title="Regression Prediction Lines by Position")
+
+
+
+
+
+
 
 # 1982 vs 2026 change over 44 years in days
   # To keep in order
-  stats_to_plot <- c("Mean", "Median", "95th")
+  stats_to_plot <- c("Mean", "Median", "95th", "99th")
 
 dfsquads %>%
   filter(year %in% c(1982, 2026)) %>%
@@ -361,6 +640,7 @@ dfsquads %>%
   summarise(
     Mean   = mean(age, na.rm = TRUE),
     Median = median(age, na.rm = TRUE),
+    `99th` = quantile(age, 0.99, na.rm = TRUE),
     `95th` = quantile(age, 0.95, na.rm = TRUE),
     .groups = "drop"
   ) %>%
@@ -395,11 +675,19 @@ dfsquads %>%
   ) %>%
   rename(Position = squad_position_name)
 
+
+
+
 #----------------------------------- 
 # Age by Confederation? 
 #----------------------------------- 
-########## It does differ by confederation: Not a continuous upward trajectory for European or African teams, driven by all the other confederations 
+########## It does differ by confederation: Not a continuous upward trajectory for European or African teams in average age, driven by all the other confederations 
 
+# BUT they show an upward trajectory in the 95th percentile
+  # Careful that n sizes per year per conference start to get small for extreme percentiles
+
+
+# Just mean
 grouping_var <- "confederation_code"
 dfsquads %>%
   # filter(year != "2026") %>% 
@@ -440,9 +728,238 @@ dfsquads %>%
   theme_minimal() + 
   theme(plot.caption = element_text(size = 7))
 
+
+# Mean and 95th percentile
+grouping_var <- "confederation_code"
+dfsquads %>%
+  filter(confederation_code != "OFC") %>% # Just 3
+  group_by(year, !!sym(grouping_var)) %>%
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    `99th` = quantile(age, probs = .99, na.rm = TRUE),
+    .groups = "drop"
+  ) %>% 
+  mutate(split = case_when(
+    confederation_code %in% c("UEFA", "CAF") ~ "UEFA and CAF",
+    TRUE ~ "Other Confederations"
+  ) %>% 
+    factor(level = c("UEFA and CAF", "Other Confederations"), 
+           ordered = TRUE) # graphing order
+  ) %>% 
+  pivot_longer(
+    -c(year, !!sym(grouping_var), split),
+  ) %>% 
+  mutate(name = factor(name, 
+                       levels = c("Mean", "95th", "99th")
+  )) %>% 
+  ggplot(aes(year, value, color=!!sym(grouping_var))) +
+  geom_point() +
+  geom_smooth(se=FALSE) +
+  scale_color_brewer(palette = "Set1", 
+                     name = "Confederation") +
+  scale_x_continuous(
+    breaks = sort(unique(dfsquads$year)), # Only use actual years in data
+    guide = guide_axis(angle = 45)
+  ) +
+  facet_wrap(split ~ name, scales = "free_y", ncol=3) + 
+  labs(title = "Men's World Cup, Player Ages by Confederation (1982-2026)", 
+       caption = "Excluding OFC, n = 3", 
+       x = "Year", y = "Player Age (Years)") + 
+  theme_minimal() + 
+  theme(plot.caption = element_text(size = 7))
+
+
+
 #----------------------------------- #----------------------------------- 
 ########## What DOESN'T seem to matter 
 #----------------------------------- #----------------------------------- 
+
+#----------------------------------- 
+########## WC appearances? 
+#----------------------------------- 
+# In this section, graphed means then tried 95th percentiles
+
+wc_apperances <- dfsquads_1930_2026 %>% 
+  distinct(year, team_code) %>% 
+  arrange(team_code, year) %>% 
+  group_by(team_code) %>% 
+  mutate(first_apperance = ifelse(row_number() == 1, TRUE, FALSE),
+         count_apperances = row_number(),
+         total_apperances = n()) 
+
+dfsquads_1930_2026 <- dfsquads_1930_2026 %>% 
+  left_join(wc_apperances,
+            by = join_by(year, team_code))
+
+
+# Debuting teams are older only very recently - primarily just 2026
+# 2022 the only debut was host Qatar
+# 2018 saw the debut of only Iceland and Panama
+dfsquads %>%
+  group_by(year, team_name, team_code) %>%
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    Median = median(age, na.rm = TRUE),
+    total_apperances = mean(total_apperances, na.rm = TRUE),
+    count_apperances = mean(count_apperances, na.rm = TRUE),
+    first_apperance = as.logical(max(first_apperance, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(x = year, y = Mean, 
+             # `95th`, # Comment out Mean to try this
+               color=first_apperance)) +
+  #geom_line() +
+  geom_jitter(height = 0, width = .5, 
+              alpha = .5) +
+  geom_smooth(se=FALSE) +
+  scale_color_brewer(palette = "Set1", 
+                     name = "Team's First Apperance") +
+  scale_x_continuous(
+    breaks = sort(unique(dfsquads$year)), # Only use actual years in data
+    guide = guide_axis(angle = 45)
+  ) +
+  labs(title = "Men's World Cup, Mean Player Age by Team (1982-2026)", 
+       # caption = "", 
+       x = "Year", y = "Mean Player Age (Years)") + 
+  theme_minimal() + 
+  theme(legend.position = "top",
+        legend.direction = "horizontal")
+
+
+dfsquads %>%
+  group_by(year, team_name, team_code) %>%
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    Median = median(age, na.rm = TRUE),
+    total_apperances = mean(total_apperances, na.rm = TRUE),
+    count_apperances = mean(count_apperances, na.rm = TRUE),
+    first_apperance = as.logical(max(first_apperance, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(year, y = Mean, 
+             # `95th`, # Comment out Mean to try this
+             color=count_apperances)) +
+  #geom_line() +
+  geom_jitter(height = 0, width = .5, 
+              alpha = .5) +
+  #geom_smooth(se=FALSE) +
+  scale_color_distiller(palette = "YlOrRd") +
+  scale_x_continuous(
+    breaks = sort(unique(dfsquads$year)), # Only use actual years in data
+    guide = guide_axis(angle = 45)
+  ) +
+  labs(title = "Men's World Cup, Mean Player Age by Team (1982-2026)", 
+       # caption = "", 
+       x = "Year", y = "Mean Player Age (Years)") + 
+  theme_minimal() + 
+  theme(legend.position = "top",
+        legend.direction = "horizontal")
+
+# This year, any relationship of appearances and age? No
+dfsquads %>%
+  filter(year == 2026) %>% 
+  group_by(team_name) %>% 
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    Median = median(age, na.rm = TRUE),
+    total_apperances = mean(total_apperances, na.rm = TRUE),
+    count_apperances = mean(count_apperances, na.rm = TRUE),
+    first_apperance = as.logical(max(first_apperance, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(x=count_apperances, y= Mean
+             # `95th`, # Comment out Mean to try this
+             )) + 
+  geom_point(alpha=.5) + 
+  geom_smooth()
+
+
+# No relationships of apperances and age over time 
+dfsquads %>%
+  group_by(year, team_name) %>% 
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    Median = median(age, na.rm = TRUE),
+    total_apperances = mean(total_apperances, na.rm = TRUE),
+    count_apperances = mean(count_apperances, na.rm = TRUE),
+    first_apperance = as.logical(max(first_apperance, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(x=count_apperances, y=Mean
+             # `95th`, # Comment out Mean to try this
+             )) + 
+  geom_point(alpha=.5) + 
+  geom_smooth() + 
+  facet_wrap(.~ year)
+
+
+# No relationship of total appearances and age 
+dfsquads %>%
+  group_by(year, team_name, team_code) %>%
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    Median = median(age, na.rm = TRUE),
+    total_apperances = mean(total_apperances, na.rm = TRUE),
+    first_apperance = as.logical(max(first_apperance, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(total_apperances, y = Mean
+             # `95th`, # Comment out Mean to try this
+             )) +
+  geom_point(alpha = .5) +
+  geom_smooth(se=FALSE) +
+  scale_color_brewer(palette = "Set1", 
+                     name = "Team's First Apperance") +
+  scale_x_continuous(
+    #breaks = sort(unique(dfsquads$year)), # Only use actual years in data
+    guide = guide_axis(angle = 45)
+  ) +
+  labs(title = "Men's World Cup, Mean Player Age by Team (1982-2026)", 
+       # caption = "", 
+       #x = "Year", y = "Mean Player Age (Years)"
+       ) + 
+  theme_minimal() + 
+  theme(legend.position = "top",
+        legend.direction = "horizontal")
+
+
+# Relationship of count apperances and age... but could just be driven by years/time 
+dfsquads %>%
+  group_by(year, team_name, team_code) %>%
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    Median = median(age, na.rm = TRUE),
+    total_apperances = mean(total_apperances, na.rm = TRUE),
+    count_apperances = mean(count_apperances, na.rm = TRUE),
+    first_apperance = as.logical(max(first_apperance, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(count_apperances, y = Mean
+             # `95th`, # Comment out Mean to try this
+             )) +
+  geom_point(alpha = .5) +
+  geom_smooth(se=FALSE) +
+  scale_color_brewer(palette = "Set1", 
+                     name = "Team's First Apperance") +
+  scale_x_continuous(
+    #breaks = sort(unique(dfsquads$year)), # Only use actual years in data
+    guide = guide_axis(angle = 45)
+  ) +
+  labs(title = "Men's World Cup, Mean Player Age by Team (1982-2026)", 
+       # caption = "", 
+       #x = "Year", y = "Mean Player Age (Years)"
+  ) + 
+  theme_minimal() + 
+  theme(legend.position = "top",
+        legend.direction = "horizontal")
+
 
 #----------------------------------- 
 ########## Population 
@@ -457,6 +974,7 @@ labels_outliers <- bind_rows(
     summarize(pop = mean(population, na.rm = TRUE), 
               pop_2024 = mean(pop_2024, na.rm = TRUE),
               mean_age = mean(age, na.rm = TRUE),
+              `95th` = quantile(age, probs = .95, na.rm = TRUE),
               .groups = "drop") %>%
     filter(pop_2024 < 1000000 | pop_2024 > 1000000000)
 )
@@ -467,6 +985,7 @@ dfsquads %>%
   summarize(pop = mean(population, na.rm = TRUE), 
             pop_2024 = mean(pop_2024, na.rm = TRUE),
             mean_age = mean(age, na.rm = TRUE),
+            `95th` = quantile(age, probs = .95, na.rm = TRUE),
             sd_age = sd(age, na.rm=TRUE),
             .groups = "drop") %>% 
   # Just outliers?
@@ -497,6 +1016,74 @@ dfsquads %>%
   theme_minimal() + 
   theme(plot.caption = element_text(size = 6))
 
+
+
+# Mean and 95th percentile in same graph
+# Couple of labels
+labels_outliers <- bind_rows(
+  dfsquads %>% 
+    group_by(year, team_name) %>% 
+    summarize(pop = mean(population, na.rm = TRUE), 
+              pop_2024 = mean(pop_2024, na.rm = TRUE),
+              Mean = mean(age, na.rm = TRUE),
+              `95th` = quantile(age, probs = .95, na.rm = TRUE),
+              .groups = "drop") %>%
+    filter(pop_2024 < 1000000 | pop_2024 > 1000000000)
+) %>% 
+  select(year, team_name, pop_2024, Mean, `95th`) %>% 
+  pivot_longer(
+    -c(year, team_name, pop_2024),
+  ) %>% 
+  mutate(name = factor(name, 
+                       levels = c("Mean", "95th")
+  ))
+
+dfsquads %>% 
+  group_by(year, team_name) %>% 
+  summarize(pop = mean(population, na.rm = TRUE), 
+            pop_2024 = mean(pop_2024, na.rm = TRUE),
+            Mean = mean(age, na.rm = TRUE),
+            `95th` = quantile(age, probs = .95, na.rm = TRUE),
+            sd_age = sd(age, na.rm=TRUE),
+            .groups = "drop") %>% 
+  select(year, team_name, pop_2024, Mean, `95th`) %>% 
+  pivot_longer(
+    -c(year, team_name, pop_2024),
+  ) %>% 
+  mutate(name = factor(name, 
+                       levels = c("Mean", "95th")
+  )) %>% 
+  ggplot(aes(x=pop_2024, y=value)) + 
+  geom_point(alpha = .3) + 
+  geom_smooth(se=FALSE, color = palette_blue) + 
+  geom_smooth(data = . %>%
+                filter(pop_2024 > 1000000 & pop_2024 < 1000000000),
+              se=FALSE, color = palette_red, 
+              linetype = "dashed") +
+  geom_text_repel(
+    data = labels_outliers,
+    aes(label = paste0(team_name, ", ", year)),
+    size = 2,
+    # The label to data connector
+    segment.color = "grey",
+    #segment.size = 0.5,
+    segment.alpha = 1,
+    min.segment.length = 0
+  ) +
+  facet_wrap(.~name, scales = "free_y") +
+  scale_x_log10(labels = scales::label_log(), # label_comma()
+                #guide = guide_axis(angle = 45)
+                ) +
+  labs(title = "Men's World Cup (1982-2026), Team Age vs Country Population", 
+       caption = "Red dashed line excludes n = 4 outliers",
+       x = "Country Population (2024, log 10 scaled)", y = "Team Age (Years)") + 
+  theme_minimal() + 
+  theme(plot.caption = element_text(size = 6))
+
+
+
+
+
 #----------------------------------- 
 ########## FIFA rankings 
 #----------------------------------- 
@@ -508,12 +1095,14 @@ dfsquads %>%
   group_by(year, team_name) %>%
   summarize(
     Mean = mean(age, na.rm = TRUE),
-    #`95th` = quantile(age, probs = .95, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
     fifa_rank = mean(fifa_rank, na.rm = TRUE),
     .groups = "drop"
   ) %>% 
   ggplot(aes(x = fifa_rank, 
-             y = Mean)) + 
+             y = # Mean 
+             `95th`
+             )) + 
   geom_point(alpha = .2) +
   geom_smooth(se = FALSE, color = palette_blue) +
   scale_x_continuous(
@@ -535,13 +1124,15 @@ dfsquads %>%
   group_by(year, team_name) %>%
   summarize(
     Mean = mean(age, na.rm = TRUE),
-    #`95th` = quantile(age, probs = .95, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
     fifa_rank = mean(fifa_rank, na.rm = TRUE),
     .groups = "drop"
   ) %>% 
   filter(fifa_rank <= 10) %>% 
   ggplot(aes(x = fifa_rank, 
-             y = Mean)) + 
+             y = Mean 
+             #`95th`
+             )) + 
   geom_point(alpha = .2) +
   geom_smooth(se = FALSE, color = palette_blue) +
   scale_x_continuous(
