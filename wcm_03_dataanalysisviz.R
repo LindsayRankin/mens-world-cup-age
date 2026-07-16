@@ -15,12 +15,13 @@ library(broom)
 #----------------------------------- 
 ########## Setting colors
 #----------------------------------- 
-# paletteer_d("RColorBrewer::Set1")
-# paletteer_d("RColorBrewer::Spectral")
+# paletteer::paletteer_d("RColorBrewer::Set1")
+# paletteer::paletteer_d("RColorBrewer::Spectral")
 
 palette_red <- "#E41A1CFF"
 palette_blue <- "#377EB8FF"
 palette_green <- "#4DAF4AFF"
+palette_purple <- "#984EA3FF"
 
 #----------------------------------- 
 ########## Data load, contains all years
@@ -63,6 +64,24 @@ dfsquads_1930_2026 %>%
   rename(Position = squad_position_name) %>% 
   select(year, team_name, given_name, family_name, Position, age) 
 
+# dfsquads_1930_2026 %>%
+#   filter(age >=40, year == 2026) %>% 
+#   arrange(desc(age)) %>% 
+#   mutate(Name = paste0(ifelse(is.na(given_name), 
+#                               "", # no given_name Vozinha
+#                               given_name), 
+#                        " ", family_name),
+#          Age = round(age, 1)) %>% # use fmt_number
+#   select(Name,
+#          Team = team_name,
+#          Position = squad_position_name,
+#          Age) %>% 
+#   gt() %>%   
+#   fmt_number(
+#     columns = Age,
+#     decimals = 1
+#   ) %>% 
+#   tab_header(title = "2026 World Cup Players Over 40 Years Old")
 
 
 # Couple of labels
@@ -269,15 +288,54 @@ dfsquads %>%
   facet_wrap(.~ year, scale = "free_y") + 
   theme_minimal()
 
-dfsquads %>% 
+
+age_hist_stats <- dfsquads %>% 
   group_by(year) %>% 
   summarize(Mean = mean(age, na.rm = TRUE),
             Median = median(age, na.rm = TRUE),
-            Diff = Mean - Median,
-            e1071::skewness(age))
+            Skew = e1071::skewness(age),
+            `95th` = quantile(age, prob = .95, na.rm=TRUE),
+            `99th` = quantile(age, prob = .99, na.rm=TRUE))
+
+dfsquads %>%
+  ggplot(aes(x=age)) + 
+  geom_histogram() + 
+  geom_vline(data = age_hist_stats, aes(xintercept=Mean), 
+             color = palette_red) + 
+  geom_vline(data = age_hist_stats, aes(xintercept=Median), 
+             color = palette_green,
+             linetype = "dashed") + 
+  geom_vline(data = age_hist_stats, aes(xintercept= `95th` ), 
+             color = palette_blue, alpha = .6) + 
+  geom_vline(data = age_hist_stats, aes(xintercept= `99th` ), 
+             color = palette_purple, alpha = .6) + 
+  ggpp::geom_text_npc(
+    data = age_hist_stats,
+    aes(
+      npcx = 0.98,
+      npcy = 0.98,
+      label = paste0("Skew = ", Skew %>% round(2), 
+                     "       ") # hack rather than alignment
+    ), 
+    hjust = 1,
+    vjust = 1,
+    size = 2.5
+  ) +
+    facet_wrap(.~ year, scale = "free_y") + 
+    labs(title = "Men's World Cup (1982-2026) Player Ages Distributions", 
+         subtitle = "Means (red), Medians (green),\nPercentiles: 95th (blue), 99th (purple)",
+         x = "Age") + 
+    theme_minimal() + 
+    theme(
+      axis.title.y = element_blank(),
+      axis.text.y = element_blank(),
+      axis.ticks.y = element_blank(),
+      panel.grid.major.y = element_blank(),
+      panel.grid.minor.y = element_blank(),
+    )
 
 
-            
+
 #----------------------------------- 
 ########## Age over time
 #----------------------------------- 
@@ -686,6 +744,39 @@ dfsquads %>%
 # BUT they show an upward trajectory in the 95th percentile
   # Careful that n sizes per year per conference start to get small for extreme percentiles
 
+grouping_var <- "confederation_code"
+dfsquads %>%
+  # filter(year != "2026") %>% 
+  filter(confederation_code != "OFC") %>% # Just 3
+  group_by(year, !!sym(grouping_var)) %>%
+  summarize(Count = n(),
+            .groups = "drop") %>% 
+  arrange(Count)
+    
+
+dfsquads %>%
+  # filter(year != "2026") %>% 
+  filter(confederation_code != "OFC") %>% # Just 3
+  group_by(year, !!sym(grouping_var)) %>%
+  summarize(Count = n(),
+            .groups = "drop") %>% 
+  ggplot(aes(x=year, y=Count, color=confederation_code)) +
+  geom_point() + geom_line() + 
+  scale_color_brewer(palette = "Set1", 
+                     name = "Confederation") +
+  scale_x_continuous(
+    breaks = sort(unique(dfsquads$year)), # Only use actual years in data
+    guide = guide_axis(angle = 45)
+  ) +
+  labs(title = "Team Count by Confederation (1982-2026)", 
+       caption = "Excluding OFC, n = 3", 
+       x = "Year", y = "Team Count") + 
+  theme_minimal() +
+  theme(legend.position = "top",
+        legend.direction = "horizontal",
+        # only break years for vertical lines
+        panel.grid.minor.x = element_blank())
+
 
 # Just mean
 grouping_var <- "confederation_code"
@@ -788,7 +879,7 @@ wc_apperances <- dfsquads_1930_2026 %>%
          count_apperances = row_number(),
          total_apperances = n()) 
 
-dfsquads_1930_2026 <- dfsquads_1930_2026 %>% 
+dfsquads <- dfsquads %>% 
   left_join(wc_apperances,
             by = join_by(year, team_code))
 
@@ -825,7 +916,13 @@ dfsquads %>%
        x = "Year", y = "Mean Player Age (Years)") + 
   theme_minimal() + 
   theme(legend.position = "top",
-        legend.direction = "horizontal")
+        legend.direction = "horizontal",
+        panel.grid.minor.x = element_blank())
+
+# Both mean and 95th percentile
+
+
+
 
 
 dfsquads %>%
@@ -894,8 +991,12 @@ dfsquads %>%
              # `95th`, # Comment out Mean to try this
              )) + 
   geom_point(alpha=.5) + 
-  geom_smooth() + 
-  facet_wrap(.~ year)
+  geom_smooth(se=FALSE, color = palette_red) + 
+  facet_wrap(.~ year) +
+  labs(title = "Men's World Cup, Mean Player Age by Team's Apperance", 
+       x = "Team's Total Apperances to Date", y = "Mean Team Age (Years)"
+  ) + 
+  theme_minimal()
 
 
 # No relationship of total appearances and age 
@@ -920,8 +1021,8 @@ dfsquads %>%
     #breaks = sort(unique(dfsquads$year)), # Only use actual years in data
     guide = guide_axis(angle = 45)
   ) +
-  labs(title = "Men's World Cup, Mean Player Age by Team (1982-2026)", 
-       # caption = "", 
+  labs(title = "Men's World Cup (1982-2026), Mean Player Age by Team's Total Apperance", 
+       caption = "Note: Total Apperances by 2026, not at that point in time"
        #x = "Year", y = "Mean Player Age (Years)"
        ) + 
   theme_minimal() + 
@@ -1089,6 +1190,46 @@ dfsquads %>%
 #----------------------------------- 
 # Very slight tendency for better ranked teams to be a bit older, but primarily when zooming in to the Top 5 or Top 10
 
+
+# Mean and 95th percentile, but by team too small for 95th
+dfsquads %>%
+  filter(year >= 1992) %>% 
+  #filter(fifa_rank <= 10) %>% 
+  group_by(year, team_name) %>%
+  summarize(
+    Mean = mean(age, na.rm = TRUE),
+    `95th` = quantile(age, probs = .95, na.rm = TRUE),
+    fifa_rank = mean(fifa_rank, na.rm = TRUE),
+    .groups = "drop"
+  ) %>% 
+  pivot_longer(cols = all_of(c("Mean", "95th")), 
+               names_to = "name", 
+               values_to = "value") %>% 
+  mutate(name = factor(name, 
+                       levels = c("Mean", "95th")
+  )) %>% 
+  ggplot(aes(x = fifa_rank, 
+             y = value
+             )) + 
+  geom_point(alpha = .2) +
+  geom_smooth(se = FALSE, color = palette_red) +
+  facet_wrap(.~name, scales = "free_y") + 
+  scale_x_continuous(
+    limits = c(1,NA), 
+    breaks = c(1, 10, 20, 30, 40, 50, 60, 80, 100),
+    expand = expansion(mult = 0.02)
+    #expand = expansion(mult = c(0, 0)),
+    # breaks = seq(1, 105, by = 20)
+    # breaks = c(1, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100),
+  ) +
+  labs(title = "Men's World Cup (1992-2026), Team Age vs FIFA Rank", 
+       # caption = "",
+       x = "Team FIFA Rank (at Tournament Start)", y = "Team Age (Years)") + 
+  theme_minimal()
+
+
+
+### Just mean
 dfsquads %>%
   filter(year >= 1992) %>% 
   #filter(fifa_rank <= 10) %>% 
@@ -1100,11 +1241,10 @@ dfsquads %>%
     .groups = "drop"
   ) %>% 
   ggplot(aes(x = fifa_rank, 
-             y = # Mean 
-             `95th`
-             )) + 
+             y = Mean
+  )) + 
   geom_point(alpha = .2) +
-  geom_smooth(se = FALSE, color = palette_blue) +
+  geom_smooth(se = FALSE, color = palette_red) +
   scale_x_continuous(
     limits = c(1,NA), 
     breaks = c(1, 10, 20, 30, 40, 50, 60, 80, 100),
