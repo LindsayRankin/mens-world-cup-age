@@ -2,9 +2,13 @@
 # START: 2026-06-15; Monday June 15th, 2026
 # CURRENT FILE: wcm_03_dataanalysisviz: 
 
+# Primarily focusing on means (and linear regression), and upper percentiles to visualize changes over time
+
 # Slightly more curated, cleaned up visualizations and tables, based on messy explorations in code_02_dataexploration
 
-# Used as basis for blog post; see ReadMe for more info
+# But before more sophisisticated analyses persued in code_04_
+
+# Used as partial basis for blog post; see ReadMe for more info
 
 
 library(tidyverse)
