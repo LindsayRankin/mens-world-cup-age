@@ -24,13 +24,21 @@ data_prepared contains the main prepared data file for analysis: dfsquads_final_
 
 All other data\_\* folders are raw data (data_worldcupsai, data_population, data_kaggle_fifa).
 
-## Script files 
+## Data preparation script files 
 
 R scripts wcm_01\* (with ordered letters) documents the process of data preparation.
 
+## Data analysis script files 
+
 R script file wcm_02\*.R is messy initial analyses and poking around - leaving open notes.
 
-R script file wcm_03\*.R is a built on wcm_02\*.R, but in a slightly more coherent, cleaner, approachable analysis.
+R script file wcm_03\*.R is a built on wcm_02\*.R, still an exploratory analysis, but in a slightly more coherent, cleaner, approachable analysis.
+
+R script file wcm_04\*.R is a quantile regression analysis that is both code and notes of learning about quantile regression. R script file wcm_04b\*.R is accompanying visualizations, in particular animated histograms of location shift and shape shift.
+
+R script file wcm_05\*.R are quantile regression analyses of alternative explanations or possible relationships (including team appearances, population, FIFA ranking, and confederation).
+
+## Data analysis - polished or final version
 
 The final analysis code is available with its accompanying [blog/project write up](https://github.com/LindsayRankin/LindsayRankin.github.io).
 
@@ -38,7 +46,7 @@ The final analysis code is available with its accompanying [blog/project write u
 
 ## To pursue your own analyses
 
-Use data_prepared/dfsquads_final_1930_2026.rds, and (if desired) see either the code in wcm_03\*.R or the code in the [blog write up repo](https://github.com/LindsayRankin/LindsayRankin.github.io) or start your own code.
+Use data_prepared/dfsquads_final_1930_2026.rds, and (if desired) see either the code in wcm_04\*.R or the code in the [blog write up repo](https://github.com/LindsayRankin/LindsayRankin.github.io) or start your own code.
 
 # Important Data Limitations
 
